@@ -1,7 +1,7 @@
 unit Jeu;
-// DIJOSKA - V17 : Weekend
-// Objectif : Fermer le poste le samedi et le dimanche.
-// Test manuel : Jouer jusqu au samedi et verifier les deux jours de repos.
+// DIJOSKA - V20 : Horaires
+// Objectif : Ajouter les deux plages horaires et les controles de 15 minutes.
+// Test manuel : Verifier 6h00, 7h45, 12h00, 13h15 et le bilan de 13h30.
 {$mode objfpc}{$H+}
 
 interface
@@ -30,6 +30,7 @@ const
     ('Cahier', 'Stylo', 'Telephone', 'Calculatrice', 'Sandwich', 'Cle USB', 'Journal', 'Radio');
   Gain = 10;
   Penalite = 8;
+  Loyer = 300;
 
 type
   TIdentite = record
@@ -52,6 +53,7 @@ type
     agent: string;
     date: TDateTime;
     solde: integer;
+    difficulte: integer;
   end;
 
 procedure Titre;
@@ -85,11 +87,24 @@ begin
     Mois[moisDate] + ' ' + IntToStr(annee);
 end;
 
+function HeureTexte(minutes: integer): string;
+var texte: string;
+begin
+  texte := IntToStr(minutes div 60) + 'h';
+  if minutes mod 60 < 10 then texte := texte + '0';
+  HeureTexte := texte + IntToStr(minutes mod 60);
+end;
+
 procedure AfficherEtat(p: TPartie);
 begin
   Titre;
   writeln(DateTexte(p.date), ' | Agent : ', p.agent);
   writeln('Solde : ', p.solde, ' credits');
+  case p.difficulte of
+    1: writeln('Difficulte : Facile (25%)');
+    2: writeln('Difficulte : Normal (45%)');
+    3: writeln('Difficulte : Difficile (65%)');
+  end;
 end;
 
 procedure GenererRegles(var r: TRegles; date: TDateTime);
@@ -120,9 +135,10 @@ begin
   writeln('Objets interdits : ', Objets[r.interdit1], ', ', Objets[r.interdit2]);
 end;
 
-procedure GenererEtudiant(var e: TEtudiant; heure: integer; r: TRegles);
+procedure GenererEtudiant(var e: TEtudiant; heure: integer; r: TRegles; difficulte: integer);
 var i, faute: integer;
   d: integer;
+  risque: integer;
 begin
   e.identite.nom := Noms[random(8) + 1];
   e.identite.prenom := Prenoms[random(8) + 1];
@@ -139,8 +155,14 @@ begin
   for i := 1 to 8 do e.sac[i] := random(2) = 0;
   e.sac[r.interdit1] := false;
   e.sac[r.interdit2] := false;
+  case difficulte of
+    1: risque := 25;
+    2: risque := 45;
+  else
+    risque := 65;
+  end;
   // Une irregularite est ajoutee avec une probabilite determinee.
-  if random(100) < 40 then
+  if random(100) < risque then
   begin
     faute := random(6) + 1;
     case faute of
@@ -219,15 +241,14 @@ begin
   if e.sac[r.interdit2] then MotifRefus := 'Objet interdit : ' + Objets[r.interdit2];
 end;
 
-procedure Controler(heure: integer; r: TRegles; var retour, accepte, correct: boolean);
+procedure Controler(heure: integer; r: TRegles; difficulte: integer; var retour, accepte, correct: boolean);
 var choix: integer;
   e: TEtudiant;
   motif: string;
 begin
-  GenererEtudiant(e, heure, r);
+  GenererEtudiant(e, heure, r, difficulte);
   writeln('Un etudiant se presente au poste.');
-  if heure >= 720 then writeln('Session de midi')
-  else writeln('Session du matin');
+  writeln('Heure : ', HeureTexte(heure));
   AfficherRegles(heure, r);
   writeln('IDENTITE DECLAREE');
   AfficherIdentite(e.identite);
@@ -280,17 +301,23 @@ begin
   GenererRegles(r, p.date);
   repeat
     AfficherEtat(p);
-    writeln('Etudiant ', controles + 1, '/5');
-    Controler(heure, r, retour, accepte, correct);
+    writeln('Etudiant ', controles + 1, '/14');
+    Controler(heure, r, p.difficulte, retour, accepte, correct);
     if not retour then
     begin
       controles := controles + 1;
       if not correct then erreurs := erreurs + 1;
       if accepte then acceptes := acceptes + 1;
-      // Prototype : trois controles du matin, puis deux du midi.
-      if controles = 3 then heure := 720;
+      heure := heure + 15;
+      if heure = 480 then
+      begin
+        writeln('8h00 : fermeture du poste jusqu''a 12h00.');
+        writeln('1. Reprendre a midi     0. Menu principal');
+        retour := Choisir(0, 1) = 0;
+        heure := 720;
+      end;
     end;
-  until retour or (controles = 5);
+  until retour or (controles = 14);
   if not retour then
   begin
     writeln('BILAN JOURNALIER');
@@ -303,7 +330,27 @@ begin
     p.solde := p.solde + salaire;
     writeln('Salaire net : ', salaire, ' credits');
     writeln('Solde : ', p.solde, ' credits');
+    writeln('13h30 - Fin du service.');
     writeln('1. Jour suivant     0. Menu principal');
+    retour := Choisir(0, 1) = 0;
+  end;
+end;
+
+procedure Facture(var p: TPartie; var retour: boolean);
+begin
+  p.solde := p.solde - Loyer;
+  AfficherEtat(p);
+  writeln('FACTURE DE FIN DE SEMAINE : ', Loyer, ' credits');
+  if p.solde < 0 then
+  begin
+    writeln('PARTIE PERDUE : loyer non couvert.');
+    writeln('0. Menu principal');
+    Choisir(0, 0);
+    retour := true;
+  end
+  else
+  begin
+    writeln('1. Continuer     0. Menu principal');
     retour := Choisir(0, 1) = 0;
   end;
 end;
@@ -318,6 +365,12 @@ begin
   readln(p.agent);
   if p.agent = '0' then exit;
   if p.agent = '' then p.agent := 'Anonyme';
+  writeln('1. Facile (25% d''etudiants irreguliers)');
+  writeln('2. Normal (45%)');
+  writeln('3. Difficile (65%)');
+  writeln('0. Menu principal');
+  p.difficulte := Choisir(0, 3);
+  if p.difficulte = 0 then exit;
   p.date := EncodeDate(2056, 9, 4);
   retour := false;
   p.solde := 100;
@@ -329,6 +382,7 @@ begin
       writeln('REPOS - Poste ferme.');
       writeln('1. Continuer     0. Menu principal');
       retour := Choisir(0, 1) = 0;
+      if (DayOfWeek(p.date) = 1) and not retour then Facture(p, retour);
     end
     else Journee(p, retour);
     if not retour then p.date := p.date + 1;
