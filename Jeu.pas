@@ -1,7 +1,7 @@
 unit Jeu;
-// DIJOSKA - V20 : Horaires
-// Objectif : Ajouter les deux plages horaires et les controles de 15 minutes.
-// Test manuel : Verifier 6h00, 7h45, 12h00, 13h15 et le bilan de 13h30.
+// DIJOSKA - V22 : Finale
+// Objectif : Ajouter deux bonus hebdomadaires et leur expiration.
+// Test manuel : Payer le loyer, acheter les bonus, verifier leurs effets puis leur expiration.
 {$mode objfpc}{$H+}
 
 interface
@@ -31,6 +31,8 @@ const
   Gain = 10;
   Penalite = 8;
   Loyer = 300;
+  PrixPrime = 60;
+  PrixAssurance = 45;
 
 type
   TIdentite = record
@@ -54,6 +56,7 @@ type
     date: TDateTime;
     solde: integer;
     difficulte: integer;
+    prime, assurance: boolean;
   end;
 
 procedure Titre;
@@ -105,12 +108,16 @@ begin
     2: writeln('Difficulte : Normal (45%)');
     3: writeln('Difficulte : Difficile (65%)');
   end;
+  if p.prime then writeln('Bonus actif : prime de rendement');
+  if p.assurance then writeln('Bonus actif : assurance anti-erreur');
 end;
 
 procedure GenererRegles(var r: TRegles; date: TDateTime);
+var jour: integer;
 begin
-  r.interdit1 := 6;
-  r.interdit2 := 8;
+  jour := Trunc(date - EncodeDate(2056, 9, 4));
+  r.interdit1 := (jour mod 8) + 1;
+  r.interdit2 := ((jour + 3) mod 8) + 1;
 end;
 
 function DocumentObligatoire(d: integer; identite: TIdentite; heure: integer): boolean;
@@ -326,6 +333,8 @@ begin
     writeln('Erreurs : ', erreurs);
     gainActuel := Gain;
     penaliteActuelle := Penalite;
+    if p.prime then gainActuel := Gain + 3;
+    if p.assurance then penaliteActuelle := 3;
     salaire := (controles - erreurs) * gainActuel - erreurs * penaliteActuelle;
     p.solde := p.solde + salaire;
     writeln('Salaire net : ', salaire, ' credits');
@@ -337,7 +346,11 @@ begin
 end;
 
 procedure Facture(var p: TPartie; var retour: boolean);
+var choix: integer;
 begin
+  // Les bonus de la semaine terminee expirent avant les achats.
+  p.prime := false;
+  p.assurance := false;
   p.solde := p.solde - Loyer;
   AfficherEtat(p);
   writeln('FACTURE DE FIN DE SEMAINE : ', Loyer, ' credits');
@@ -350,8 +363,30 @@ begin
   end
   else
   begin
-    writeln('1. Continuer     0. Menu principal');
-    retour := Choisir(0, 1) = 0;
+    repeat
+      writeln('Solde disponible : ', p.solde);
+      writeln('1. Prime (+3 par bon controle) : ', PrixPrime, ' credits');
+      writeln('2. Assurance (penalite de 3) : ', PrixAssurance, ' credits');
+      if p.prime then writeln('Prime deja achetee.');
+      if p.assurance then writeln('Assurance deja achetee.');
+      writeln('3. Semaine suivante     0. Menu principal');
+      choix := Choisir(0, 3);
+      case choix of
+        1: if p.prime then writeln('Bonus deja achete.')
+      else if p.solde < PrixPrime then writeln('Solde insuffisant.')
+      else begin
+          p.solde := p.solde - PrixPrime;
+          p.prime := true;
+        end;
+        2: if p.assurance then writeln('Bonus deja achete.')
+      else if p.solde < PrixAssurance then writeln('Solde insuffisant.')
+      else begin
+          p.solde := p.solde - PrixAssurance;
+          p.assurance := true;
+        end;
+      end;
+    until (choix = 0) or (choix = 3);
+    retour := choix = 0;
   end;
 end;
 
@@ -374,6 +409,8 @@ begin
   p.date := EncodeDate(2056, 9, 4);
   retour := false;
   p.solde := 100;
+  p.prime := false;
+  p.assurance := false;
   repeat
     // DayOfWeek : dimanche = 1 et samedi = 7.
     if (DayOfWeek(p.date) = 1) or (DayOfWeek(p.date) = 7) then
