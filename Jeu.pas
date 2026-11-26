@@ -10,7 +10,7 @@ procedure MenuPrincipal;
 
 implementation
 
-uses SysUtils;
+uses SysUtils, Crt;
 
 const
   Jours: array[1..7] of string =
@@ -59,12 +59,24 @@ type
     prime, assurance: boolean;
   end;
 
+// Affichage retro avec les couleurs standard de Free Pascal.
+procedure Bandeau(texte: string; couleur: byte);
+begin
+  TextBackground(couleur);
+  TextColor(White);
+  writeln('  ', texte, StringOfChar(' ', 76 - Length(texte)));
+  TextBackground(Black);
+  TextColor(LightGray);
+end;
+
 procedure Titre;
 begin
+  TextBackground(Black);
+  TextColor(LightGray);
+  ClrScr;
+  Bandeau('D I J O S K A   /   PERMIS D''ETUDIER', DarkGray);
+  Bandeau('CONSEIL SUPREME  -  POSTE DE CONTROLE 01', Brown);
   writeln;
-  writeln('================================================');
-  writeln('          D I J O S K A - PERMIS D''ETUDIER');
-  writeln('================================================');
 end;
 
 function Choisir(minimum, maximum: integer): integer;
@@ -133,7 +145,9 @@ end;
 
 procedure AfficherRegles(heure: integer; r: TRegles);
 begin
-  writeln('REGLEMENT');
+  TextColor(Yellow);
+  writeln('REGLEMENT OFFICIEL');
+  TextColor(LightGray);
   writeln('Carte universitaire obligatoire.');
   writeln('Autorisation obligatoire pour le departement Informatique.');
   writeln('Pass obligatoire a midi.');
@@ -205,7 +219,7 @@ end;
 
 procedure AfficherDocument(e: TEtudiant; d: integer);
 begin
-  writeln('--- ', NomsDocs[d], ' ---');
+  Bandeau(NomsDocs[d], Blue);
   if e.documents[d].present then
     AfficherIdentite(e.documents[d].identite)
   else writeln('Document non presente.');
@@ -248,37 +262,45 @@ begin
   if e.sac[r.interdit2] then MotifRefus := 'Objet interdit : ' + Objets[r.interdit2];
 end;
 
-procedure Controler(heure: integer; r: TRegles; difficulte: integer; var retour, accepte, correct: boolean);
-var choix: integer;
+// Le bureau est redessine apres chaque consultation.
+procedure Controler(p: TPartie; heure: integer; r: TRegles; difficulte: integer; var retour, accepte, correct: boolean);
+var choix, vue: integer;
   e: TEtudiant;
   motif: string;
 begin
   GenererEtudiant(e, heure, r, difficulte);
-  writeln('Un etudiant se presente au poste.');
-  writeln('Heure : ', HeureTexte(heure));
-  AfficherRegles(heure, r);
-  writeln('IDENTITE DECLAREE');
-  AfficherIdentite(e.identite);
+  vue := 1;
   repeat
-    writeln('1. Identite declaree');
-    writeln('2. Carte universitaire');
-    writeln('3. Autorisation informatique');
-    writeln('4. Pass de midi');
-    writeln('5. Fouiller le sac');
-    writeln('6. Relire les regles');
-    writeln('7. Accepter     8. Refuser     0. Menu principal');
-    choix := Choisir(0, 8);
-    case choix of
-      1: AfficherIdentite(e.identite);
-      2: AfficherDocument(e, 1);
-      3: AfficherDocument(e, 2);
-      4: AfficherDocument(e, 3);
+    AfficherEtat(p);
+    writeln('POSTE OUVERT  |  ', HeureTexte(heure));
+    writeln;
+    Bandeau('FILE D''ATTENTE                  |  GUICHET 01', DarkGray);
+    TextColor(DarkGray);
+    writeln('   O     O     O                |      _____');
+    writeln('  /|\   /|\   /|\               |     | o o |');
+    writeln('  / \   / \   / \               |     |_____|');
+    TextColor(LightGray);
+    writeln('--------------------------------+---------------------------------------------');
+    Bandeau('IDENTITE DECLAREE', Brown);
+    AfficherIdentite(e.identite);
+    writeln;
+    Bandeau('BUREAU / DOCUMENT EN CONSULTATION', DarkGray);
+    case vue of
+      1: AfficherRegles(heure, r);
+      2, 3, 4: AfficherDocument(e, vue - 1);
       5: AfficherSac(e);
       6: AfficherRegles(heure, r);
-      0, 7, 8: begin end;
-    else
-      writeln('Option non disponible dans cette version.');
     end;
+    writeln;
+    Bandeau('1. Identite / regles   2. Carte   3. Autorisation   4. Pass', DarkGray);
+    writeln('  5. Fouiller le sac     6. Reglement     0. Menu principal');
+    TextColor(LightGreen);
+    write('  [7] ACCEPTER');
+    TextColor(LightRed);
+    writeln('           [8] REFUSER');
+    TextColor(LightGray);
+    choix := Choisir(0, 8);
+    if (choix >= 1) and (choix <= 6) then vue := choix;
   until (choix = 0) or (choix = 7) or (choix = 8);
   retour := choix = 0;
   accepte := choix = 7;
@@ -287,10 +309,12 @@ begin
   begin
     motif := MotifRefus(e, heure, r);
     correct := accepte = (motif = '');
-    if correct then writeln('Controle correct !')
-    else writeln('Erreur de controle !');
+    if correct then Bandeau('CONTROLE CORRECT', Green)
+    else Bandeau('ERREUR DE CONTROLE', Red);
     if motif = '' then writeln('Etudiant en regle.')
     else writeln('Motif : ', motif);
+    writeln('1. Continuer     0. Menu principal');
+    retour := Choisir(0, 1) = 0;
   end;
 end;
 
@@ -309,7 +333,7 @@ begin
   repeat
     AfficherEtat(p);
     writeln('Etudiant ', controles + 1, '/14');
-    Controler(heure, r, p.difficulte, retour, accepte, correct);
+    Controler(p, heure, r, p.difficulte, retour, accepte, correct);
     if not retour then
     begin
       controles := controles + 1;
@@ -327,7 +351,7 @@ begin
   until retour or (controles = 14);
   if not retour then
   begin
-    writeln('BILAN JOURNALIER');
+    Bandeau('BILAN JOURNALIER', Brown);
     writeln('Controles : ', controles);
     writeln('Acceptes : ', acceptes, ' | Refuses : ', controles - acceptes);
     writeln('Erreurs : ', erreurs);
