@@ -1,7 +1,7 @@
 unit Jeu;
-// DIJOSKA - V07 : Identite
-// Objectif : Generer nom, prenom, numero et departement.
-// Test manuel : Consulter plusieurs identites et verifier leurs variations.
+// DIJOSKA - V12 : PassObligatoire
+// Objectif : Exiger le pass pendant la session de midi.
+// Test manuel : Verifier la regle des deux derniers controles de la journee.
 {$mode objfpc}{$H+}
 
 interface
@@ -24,15 +24,21 @@ const
     ('Alex', 'Nina', 'Lina', 'Lucas', 'Mila', 'Hugo', 'Anna', 'Mika');
   Departements: array[1..4] of string =
     ('Informatique', 'GEII', 'Gestion', 'Commerce');
+  NbDocs = 3;
+  NomsDocs: array[1..NbDocs] of string = ('Carte universitaire', 'Autorisation informatique', 'Pass de midi');
 
 type
   TIdentite = record
     nom, prenom: string;
     numero, departement: integer;
   end;
+  TDocument = record
+    present: boolean;
+    identite: TIdentite;
+  end;
   TEtudiant = record
     identite: TIdentite;
-    carte: boolean;
+    documents: array[1..NbDocs] of TDocument;
   end;
 
 procedure Titre;
@@ -66,19 +72,55 @@ begin
     Mois[moisDate] + ' ' + IntToStr(annee);
 end;
 
+function DocumentObligatoire(d: integer; identite: TIdentite; heure: integer): boolean;
+begin
+  case d of
+    1: DocumentObligatoire := true;
+    2: DocumentObligatoire := identite.departement = 1;
+    3: DocumentObligatoire := heure >= 720;
+  else
+    DocumentObligatoire := false;
+  end;
+end;
+
 procedure AfficherRegles(heure: integer);
 begin
   writeln('REGLEMENT');
   writeln('Carte universitaire obligatoire.');
+  writeln('Autorisation obligatoire pour le departement Informatique.');
+  writeln('Pass obligatoire a midi.');
+  if heure >= 720 then writeln('Le pass est actuellement exige.');
 end;
 
 procedure GenererEtudiant(var e: TEtudiant; heure: integer);
+var i, faute: integer;
 begin
   e.identite.nom := Noms[random(8) + 1];
   e.identite.prenom := Prenoms[random(8) + 1];
   e.identite.numero := 100000 + random(900000);
   e.identite.departement := random(4) + 1;
-  e.carte := random(100) >= 40;
+  // On genere d abord un etudiant avec tous ses documents obligatoires.
+  for i := 1 to NbDocs do
+  begin
+    e.documents[i].identite := e.identite;
+    e.documents[i].present := DocumentObligatoire(i, e.identite, heure);
+    if not e.documents[i].present then
+      e.documents[i].present := random(2) = 0;
+  end;
+  // Une irregularite est ajoutee avec une probabilite determinee.
+  if random(100) < 40 then
+  begin
+    faute := random(3) + 1;
+    case faute of
+      1: e.documents[1].present := false;
+      2: if DocumentObligatoire(2, e.identite, heure) then
+        e.documents[2].present := false
+    else e.documents[1].present := false;
+      3: if DocumentObligatoire(3, e.identite, heure) then
+        e.documents[3].present := false
+    else e.documents[1].present := false;
+    end;
+  end;
 end;
 
 procedure AfficherIdentite(i: TIdentite);
@@ -89,24 +131,50 @@ begin
   writeln('Departement : ', Departements[i.departement]);
 end;
 
+procedure AfficherDocument(e: TEtudiant; d: integer);
+begin
+  writeln('--- ', NomsDocs[d], ' ---');
+  if e.documents[d].present then
+    AfficherIdentite(e.documents[d].identite)
+  else writeln('Document non presente.');
+end;
+
+function MotifRefus(e: TEtudiant; heure: integer): string;
+var i: integer;
+begin
+  MotifRefus := '';
+  for i := 1 to NbDocs do
+  begin
+    if DocumentObligatoire(i, e.identite, heure) and (not e.documents[i].present) then
+      MotifRefus := NomsDocs[i] + ' manquant(e)';
+  end;
+end;
+
 procedure Controler(heure: integer; var retour, accepte, correct: boolean);
 var choix: integer;
   e: TEtudiant;
+  motif: string;
 begin
   GenererEtudiant(e, heure);
   writeln('Un etudiant se presente au poste.');
+  if heure >= 720 then writeln('Session de midi')
+  else writeln('Session du matin');
   AfficherRegles(heure);
   writeln('IDENTITE DECLAREE');
   AfficherIdentite(e.identite);
   repeat
     writeln('1. Identite declaree');
     writeln('2. Carte universitaire');
+    writeln('3. Autorisation informatique');
+    writeln('4. Pass de midi');
     writeln('6. Relire les regles');
     writeln('7. Accepter     8. Refuser     0. Menu principal');
     choix := Choisir(0, 8);
     case choix of
       1: AfficherIdentite(e.identite);
-      2: if e.carte then writeln('Carte presente.') else writeln('Carte absente.');
+      2: AfficherDocument(e, 1);
+      3: AfficherDocument(e, 2);
+      4: AfficherDocument(e, 3);
       6: AfficherRegles(heure);
       0, 7, 8: begin end;
     else
@@ -118,9 +186,12 @@ begin
   correct := false;
   if not retour then
   begin
-    correct := accepte = e.carte;
+    motif := MotifRefus(e, heure);
+    correct := accepte = (motif = '');
     if correct then writeln('Controle correct !')
     else writeln('Erreur de controle !');
+    if motif = '' then writeln('Etudiant en regle.')
+    else writeln('Motif : ', motif);
   end;
 end;
 
@@ -143,6 +214,8 @@ begin
       controles := controles + 1;
       if not correct then erreurs := erreurs + 1;
       if accepte then acceptes := acceptes + 1;
+      // Prototype : trois controles du matin, puis deux du midi.
+      if controles = 3 then heure := 720;
     end;
   until retour or (controles = 5);
   if not retour then
