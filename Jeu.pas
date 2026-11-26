@@ -1,7 +1,7 @@
 unit Jeu;
-// DIJOSKA - V03 : Date
-// Objectif : Afficher la date et avancer d un jour.
-// Test manuel : Verifier le 4 septembre 2056 puis passer au 5.
+// DIJOSKA - V04 : Decisions
+// Objectif : Accepter ou refuser un etudiant.
+// Test manuel : Accepter un etudiant puis en refuser un autre.
 {$mode objfpc}{$H+}
 
 interface
@@ -50,6 +50,52 @@ begin
     Mois[moisDate] + ' ' + IntToStr(annee);
 end;
 
+procedure Controler(heure: integer; var retour, accepte, correct: boolean);
+var choix: integer;
+begin
+  writeln('Un etudiant se presente au poste.');
+  repeat
+    writeln('7. Accepter     8. Refuser     0. Menu principal');
+    choix := Choisir(0, 8);
+    case choix of
+      0, 7, 8: begin end;
+    else
+      writeln('Option non disponible dans cette version.');
+    end;
+  until (choix = 0) or (choix = 7) or (choix = 8);
+  retour := choix = 0;
+  accepte := choix = 7;
+  correct := false;
+  if not retour then
+  begin
+    if accepte then writeln('Etudiant accepte.')
+    else writeln('Etudiant refuse.');
+  end;
+end;
+
+procedure Journee(agent: string; date: TDateTime; var retour: boolean);
+var controles, heure: integer;
+  accepte, correct: boolean;
+begin
+  controles := 0;
+  heure := 360;
+  repeat
+    Titre;
+    writeln(DateTexte(date), ' | Agent : ', agent);
+    writeln('Etudiant ', controles + 1, '/1');
+    Controler(heure, retour, accepte, correct);
+    if not retour then
+    begin
+      controles := controles + 1;
+    end;
+  until retour or (controles = 1);
+  if not retour then
+  begin
+    writeln('1. Jour suivant     0. Menu principal');
+    retour := Choisir(0, 1) = 0;
+  end;
+end;
+
 procedure NouvellePartie;
 var agent: string;
   date: TDateTime;
@@ -64,10 +110,7 @@ begin
   date := EncodeDate(2056, 9, 4);
   retour := false;
   repeat
-    Titre;
-    writeln(DateTexte(date), ' | Agent : ', agent);
-    writeln('1. Jour suivant     0. Menu principal');
-    retour := Choisir(0, 1) = 0;
+    Journee(agent, date, retour);
     if not retour then date := date + 1;
   until retour;
 end;
