@@ -1,10 +1,8 @@
 program Dijoska;
 {$mode objfpc}{$H+}
-// Importe l unite contenant les mecanismes du jeu.
+{$apptype GUI}
 uses Jeu;
 begin
-  // Initialise le hasard pour varier les etudiants a chaque lancement.
-  randomize;
-  // Lance le menu principal du jeu.
+  Randomize;
   MenuPrincipal;
 end.

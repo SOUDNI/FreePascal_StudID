@@ -1,18 +1,9 @@
 unit Jeu;
-// DIJOSKA - V24 : Bureau de controle
-// Objectif : Ajouter deux bonus hebdomadaires et leur expiration.
-// Test manuel : Payer le loyer, acheter les bonus, verifier leurs effets puis leur expiration.
 {$mode objfpc}{$H+}
-
 interface
-
 procedure MenuPrincipal;
-
 implementation
-
-uses SysUtils, Crt;
-
-// Valeurs fixes utilisees dans tout le jeu.
+uses Windows, SysUtils;
 const
   Jours: array[1..7] of string =
     ('Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi');
@@ -66,46 +57,6 @@ type
     prime, assurance: boolean;
   end;
 
-// Affichage retro avec les couleurs standard de Free Pascal.
-// Affiche un titre sur un fond colore, puis retablit les couleurs normales.
-procedure Bandeau(texte: string; couleur: byte);
-begin
-  TextBackground(couleur);
-  TextColor(White);
-  writeln('  ', texte, StringOfChar(' ', 76 - Length(texte)));
-  TextBackground(Black);
-  TextColor(LightGray);
-end;
-
-// Efface la console et affiche le titre du jeu.
-procedure Titre;
-begin
-  TextBackground(Black);
-  TextColor(LightGray);
-  ClrScr;
-  Bandeau('D I J O S K A   /   PERMIS D''ETUDIER', DarkGray);
-  Bandeau('CONSEIL SUPREME  -  POSTE DE CONTROLE 01', Brown);
-  writeln;
-end;
-
-// Demande un nombre compris entre minimum et maximum. Val convertit la saisie et indique si elle est incorrecte.
-function Choisir(minimum, maximum: integer): integer;
-var saisie: string;
-  choix, erreur: integer;
-begin
-  repeat
-    write('Votre choix : ');
-    if eof(input) then halt;
-    readln(saisie);
-    // erreur vaut 0 si la conversion en entier a reussi.
-    val(saisie, choix, erreur);
-    if (erreur <> 0) or (choix < minimum) or (choix > maximum) then
-      writeln('Choix incorrect. Reessayez.');
-  until (erreur = 0) and (choix >= minimum) and (choix <= maximum);
-  Choisir := choix;
-end;
-
-// Transforme la date en texte lisible grace aux tableaux Jours et Mois.
 function DateTexte(date: TDateTime): string;
 var annee, moisDate, jour: word;
 begin
@@ -123,22 +74,6 @@ begin
   HeureTexte := texte + IntToStr(minutes mod 60);
 end;
 
-// Affiche les informations de la partie et les bonus actifs.
-procedure AfficherEtat(p: TPartie);
-begin
-  Titre;
-  writeln(DateTexte(p.date), ' | Agent : ', p.agent);
-  writeln('Solde : ', p.solde, ' credits');
-  case p.difficulte of
-    1: writeln('Difficulte : Facile (25%)');
-    2: writeln('Difficulte : Normal (45%)');
-    3: writeln('Difficulte : Difficile (65%)');
-  end;
-  if p.prime then writeln('Bonus actif : prime de rendement');
-  if p.assurance then writeln('Bonus actif : assurance anti-erreur');
-end;
-
-// Choisit deux objets interdits selon le nombre de jours ecoules depuis le debut.
 procedure GenererRegles(var r: TRegles; date: TDateTime);
 var jour: integer;
 begin
@@ -159,21 +94,6 @@ begin
   end;
 end;
 
-// Affiche les conditions que le joueur doit respecter.
-procedure AfficherRegles(heure: integer; r: TRegles);
-begin
-  TextColor(Yellow);
-  writeln('REGLEMENT OFFICIEL');
-  TextColor(LightGray);
-  writeln('Carte universitaire obligatoire.');
-  writeln('Autorisation obligatoire pour le departement Informatique.');
-  writeln('Pass obligatoire a midi.');
-  if heure >= 720 then writeln('Le pass est actuellement exige.');
-  writeln('Aucun document falsifie ne doit etre accepte.');
-  writeln('Objets interdits : ', Objets[r.interdit1], ', ', Objets[r.interdit2]);
-end;
-
-// Cree une identite, des documents et un sac, puis ajoute eventuellement une infraction. var permet de modifier directement e.
 procedure GenererEtudiant(var e: TEtudiant; heure: integer; r: TRegles; difficulte: integer);
 var i, faute: integer;
   d: integer;
@@ -230,41 +150,6 @@ begin
   end;
 end;
 
-// Affiche les quatre informations d une identite.
-procedure AfficherIdentite(i: TIdentite);
-begin
-  writeln('Nom         : ', i.nom);
-  writeln('Prenom      : ', i.prenom);
-  writeln('Numero      : ', i.numero);
-  writeln('Departement : ', Departements[i.departement]);
-end;
-
-// Affiche le document demande uniquement si l etudiant le possede.
-procedure AfficherDocument(e: TEtudiant; d: integer);
-begin
-  Bandeau(NomsDocs[d], Blue);
-  if e.documents[d].present then
-    AfficherIdentite(e.documents[d].identite)
-  else writeln('Document non presente.');
-end;
-
-// Parcourt les huit objets et affiche ceux presents dans le sac.
-procedure AfficherSac(e: TEtudiant);
-var i: integer;
-  vide: boolean;
-begin
-  writeln('CONTENU DU SAC :');
-  vide := true;
-  for i := 1 to 8 do
-    if e.sac[i] then
-  begin
-    writeln('- ', Objets[i]);
-    vide := false;
-  end;
-  if vide then writeln('Sac vide.');
-end;
-
-// Renvoie vrai uniquement si les quatre informations correspondent.
 function IdentitesEgales(a, b: TIdentite): boolean;
 begin
   IdentitesEgales := (a.nom = b.nom) and (a.prenom = b.prenom) and
@@ -289,320 +174,424 @@ begin
   if e.sac[r.interdit2] then MotifRefus := 'Objet interdit : ' + Objets[r.interdit2];
 end;
 
-// Dessine une zone coloree a une position fixe de la console.
-// Remplit un rectangle de la console avec des espaces colores.
-procedure Zone(x, y, largeur, hauteur: integer; fond: byte);
-var ligne: integer;
+// Interface graphique Win32. Le jeu reste entierement en Free Pascal.
+const
+  LW=960; LH=600;
+  Ink=$252322; Paper=$C8D0CE; RedInk=$4656A8; GreenInk=$557942;
+  ScreenMenu=0; ScreenBrief=1; ScreenDesk=2; ScreenReport=3;
+  ScreenWeekend=4; ScreenBills=5; ScreenLost=6; ScreenBreak=7;
+  CardW=282; CardH=137;
+  SND_ASYNC_LOCAL=1; SND_LOOP_LOCAL=8; SND_FILENAME_LOCAL=$20000;
+function PlaySoundA(pszSound:PChar; hmod: HMODULE; fdwSound:DWORD):BOOL; stdcall; external 'winmm.dll' name 'PlaySoundA';
+type
+  TCardPos=record x,y:integer; end;
+var
+  Win: HWND; DC: HDC; FontNormal,FontSmall,FontLarge,FontTitle:HFONT;
+  p:TPartie; e:TEtudiant; r:TRegles;
+  Page,Heure,Controles,Erreurs,Acceptes,Salaire,Drag,DX,DY,Stamp:integer;
+  Card:array[1..3] of TCardPos; Order:array[1..3] of integer;
+  BagOpen,RulesOpen,MusicOn,Decided,CorrectDecision:boolean;
+  Feedback,AgentInput,CurrentTrack:string;
+
+function Col(r,g,b:byte):COLORREF;
+begin Result:=RGB(r,g,b); end;
+procedure Box(x,y,w,h:integer;c:COLORREF);
+var b:HBRUSH; q:TRect;
 begin
-  TextBackground(fond);
-  for ligne := y to y + hauteur - 1 do
-  begin
-    GotoXY(x, ligne);
-    write(StringOfChar(' ', largeur));
+  q.Left:=x; q.Top:=y; q.Right:=x+w; q.Bottom:=y+h; b:=CreateSolidBrush(c); FillRect(DC,q,b); DeleteObject(b);
+end;
+procedure Frame(x,y,w,h:integer;c:COLORREF);
+begin Box(x,y,w,2,c); Box(x,y+h-2,w,2,c); Box(x,y,2,h,c); Box(x+w-2,y,2,h,c); end;
+procedure Txt(x,y:integer;const s:string;c:COLORREF;f:HFONT);
+begin SelectObject(DC,f); SetTextColor(DC,c); SetBkMode(DC,TRANSPARENT); TextOutA(DC,x,y,PChar(s),Length(s)); end;
+procedure Btn(x,y,w,h:integer;const s:string;c:COLORREF);
+begin Box(x+3,y+4,w,h,Ink); Box(x,y,w,h,c); Frame(x,y,w,h,Ink); Box(x+2,y+2,w-4,2,Col(155,146,126)); Txt(x+9,y+(h-18) div 2,s,Col(243,230,202),FontNormal); end;
+function Hit(x,y,a,b,w,h:integer):boolean;
+begin Result:=(x>=a) and (y>=b) and (x<a+w) and (y<b+h); end;
+function Clamp(n,a,b:integer):integer;
+begin if n<a then n:=a; if n>b then n:=b; Result:=n; end;
+procedure Refresh;
+begin InvalidateRect(Win,nil,False); end;
+procedure Track(const s:string);
+var path:string;
+begin
+  if s=CurrentTrack then exit;
+  CurrentTrack:=s; PlaySoundA(nil,0,0);
+  if MusicOn then begin
+    path:=ExtractFilePath(ParamStr(0))+'audio\'+s+'.wav';
+    if FileExists(path) then PlaySoundA(PChar(path),0,SND_FILENAME_LOCAL or SND_ASYNC_LOCAL or SND_LOOP_LOCAL);
   end;
 end;
+procedure ToggleMusic;
+var s:string;
+begin MusicOn:=not MusicOn; s:=CurrentTrack; CurrentTrack:=''; Track(s); end;
 
-// Place le curseur aux coordonnees x et y et affiche le texte avec les couleurs choisies.
-procedure EcrireLigne(x, y: integer; texte: string; fond, encre: byte);
+// Portraits en pixel art originaux, reproduits de facon deterministe par numero.
+procedure Person(x,y,k,id:integer);
+var skin,hair,coat,shade:COLORREF;
+  procedure PBox(a,b,w,h:integer;c:COLORREF);
+  begin Box(x+a*k,y+b*k,w*k,h*k,c); end;
 begin
-  GotoXY(x, y);
-  TextBackground(fond);
-  TextColor(encre);
-  write(texte);
+  case id mod 4 of
+    0:skin:=Col(180,141,108); 1:skin:=Col(222,181,137);
+    2:skin:=Col(143,102,79); else skin:=Col(199,153,122); end;
+  case (id div 7) mod 4 of
+    0:hair:=Col(55,43,38); 1:hair:=Col(103,77,51);
+    2:hair:=Col(108,105,95); else hair:=Col(42,40,41); end;
+  case (id div 13) mod 4 of
+    0:coat:=Col(76,88,82); 1:coat:=Col(92,65,58);
+    2:coat:=Col(73,78,100); else coat:=Col(113,104,75); end;
+  shade:=Col(90,66,55);
+  PBox(2,2,20,19,Ink); PBox(5,1,14,2,hair); PBox(3,3,18,8,hair);
+  PBox(5,5,14,14,skin); PBox(4,10,2,4,skin); PBox(19,10,2,4,skin);
+  PBox(6,5,13,3,hair); PBox(5,7,3,4,hair); PBox(17,7,2,3,hair);
+  if id mod 3=0 then begin PBox(3,4,4,12,hair); PBox(18,4,3,12,hair); end;
+  PBox(8,10,3,1,shade); PBox(14,10,3,1,shade);
+  PBox(9,11,2,1,Ink); PBox(14,11,2,1,Ink);
+  PBox(12,12,2,3,shade); PBox(10,16,5,1,shade);
+  if id mod 5=0 then begin PBox(8,15,3,1,hair); PBox(14,15,3,1,hair); end;
+  PBox(9,19,6,3,skin); PBox(4,21,16,2,coat); PBox(1,23,22,6,coat);
+  PBox(0,26,24,4,coat); PBox(10,22,4,8,Col(186,176,145));
+  PBox(6,23,4,3,Ink); PBox(14,23,4,3,Ink);
 end;
-
-// Dessine un visage avec des rectangles colores. Le numero fait varier la veste et les cheveux.
-procedure Portrait(x, y, numero: integer);
-var peau, cheveux, veste: byte;
+procedure QueueScene;
+var i,j,x,y:integer;
 begin
-  peau := Brown;
-  cheveux := Black;
-  veste := Green;
-  if numero mod 2 = 0 then veste := Blue;
-  if numero mod 3 = 0 then cheveux := DarkGray;
-  Zone(x, y, 16, 9, Black);
-  Zone(x+4, y+1, 8, 2, cheveux);
-  Zone(x+4, y+3, 8, 4, peau);
-  EcrireLigne(x+5, y+4, 'o    o', peau, Black);
-  EcrireLigne(x+7, y+6, '--', peau, Black);
-  Zone(x+2, y+7, 12, 2, veste);
-end;
-
-// Dessine l interface complete. vue indique le document ou le sac selectionne.
-procedure Bureau(p: TPartie; e: TEtudiant; heure: integer; r: TRegles; vue: integer);
-var d, i, ligne: integer;
-    ident: TIdentite;
-    niveau: string;
-begin
-  TextBackground(Black); TextColor(LightGray); ClrScr;
-  // Partie haute : titre, date, agent, heure et solde.
-  Zone(1,1,116,3,DarkGray);
-  EcrireLigne(43,2,'D I J O S K A  /  2056',DarkGray,White);
-  Zone(1,4,116,2,Brown);
-  EcrireLigne(3,4,'CONSEIL SUPREME | POSTE 01 | '+DateTexte(p.date),Brown,White);
-  EcrireLigne(3,5,'Agent : '+Copy(p.agent,1,22)+'   |   '+HeureTexte(heure),Brown,White);
-  case p.difficulte of
-    1: niveau := 'Facile';
-    2: niveau := 'Normal';
-    3: niveau := 'Difficile';
+  Box(0,36,960,142,Col(122,126,112));
+  Box(0,42,960,39,Col(98,104,94));
+  for i:=0 to 11 do begin x:=i*92; Box(x,47,83,28,Col(110,115,103)); Box(x+8,55,17,13,Ink); Box(x+37,55,17,13,Ink); end;
+  Box(0,86,960,8,Col(65,69,62)); Box(0,124,960,3,Col(70,74,65));
+  for i:=0 to 19 do begin x:=i*49; Box(x,94,3,29,Col(71,75,64)); end;
+  for j:=0 to 1 do for i:=0 to 11 do begin
+    x:=15+i*39+(j*15); y:=98+j*25+((i*7) mod 6);
+    if i<12-(Controles mod 8) then begin
+      Box(x+3,y,9,10,Col(48,50,45)); Box(x,y+11,15,13,Col(57,61,55)); Box(x+2,y+24,4,8,Ink); Box(x+9,y+24,4,8,Ink);
+    end;
   end;
-  EcrireLigne(78,5,'Solde : '+IntToStr(p.solde)+' | '+niveau,Brown,White);
-  // Dessin de la file d attente a gauche.
-  Zone(2,7,53,12,DarkGray);
-  EcrireLigne(4,7,'FILE D''ATTENTE',DarkGray,White);
-  for i := 0 to 3 do
-  begin
-    Zone(5+i*12,10,6,3,Black);
-    Zone(4+i*12,13,8,4,Black);
-    Zone(5+i*12,17,2,1,Black);
-    Zone(9+i*12,17,2,1,Black);
-  end;
-  // Guichet et identite declaree a droite.
-  Zone(57,7,59,12,LightGray);
-  EcrireLigne(59,7,'GUICHET 01',LightGray,Black);
-  Portrait(60,9,e.identite.numero);
-  EcrireLigne(79,10,'IDENTITE DECLAREE',LightGray,Black);
-  EcrireLigne(79,12,e.identite.nom+' '+e.identite.prenom,LightGray,Black);
-  EcrireLigne(79,14,'ID : '+IntToStr(e.identite.numero),LightGray,Black);
-  EcrireLigne(79,16,Departements[e.identite.departement],LightGray,Black);
-  // Bureau : document selectionne a gauche et reglement a droite.
-  Zone(2,20,114,14,Brown);
-  Zone(3,21,54,12,LightGray);
-  Zone(59,21,56,12,LightGray);
-  EcrireLigne(5,22,'DOCUMENT / INVENTAIRE',LightGray,Black);
-  EcrireLigne(61,22,'REGLEMENT OFFICIEL',LightGray,Black);
-  EcrireLigne(61,24,'Carte universitaire obligatoire.',LightGray,Black);
-  EcrireLigne(61,25,'Autorisation : departement Informatique.',LightGray,Black);
-  EcrireLigne(61,26,'Pass obligatoire a midi.',LightGray,Black);
-  EcrireLigne(61,27,'Tout faux document doit etre refuse.',LightGray,Black);
-  EcrireLigne(61,29,'OBJETS INTERDITS :',LightGray,Red);
-  EcrireLigne(61,30,Objets[r.interdit1]+' / '+Objets[r.interdit2],LightGray,Black);
-  if (vue >= 2) and (vue <= 4) then
-  begin
-    // Les choix 2, 3 et 4 correspondent aux documents 1, 2 et 3.
-    d := vue-1;
-    EcrireLigne(5,24,NomsDocs[d],LightGray,Blue);
-    if e.documents[d].present then
-    begin
-      ident := e.documents[d].identite;
-      EcrireLigne(5,26,'Nom : '+ident.nom,LightGray,Black);
-      EcrireLigne(5,27,'Prenom : '+ident.prenom,LightGray,Black);
-      EcrireLigne(5,28,'Numero : '+IntToStr(ident.numero),LightGray,Black);
-      EcrireLigne(5,29,'Departement : '+Departements[ident.departement],LightGray,Black);
-      Portrait(38,24,ident.numero);
-    end
-    else EcrireLigne(5,27,'DOCUMENT NON PRESENTE',LightGray,Red);
-  end
-  else if vue = 5 then
-  begin
-    ligne := 24;
-    for i := 1 to 8 do
-      if e.sac[i] then
-      begin
-        EcrireLigne(5,ligne,'- '+Objets[i],LightGray,Black);
-        ligne := ligne+1;
-      end;
-    if ligne = 24 then EcrireLigne(5,24,'Sac vide.',LightGray,Black);
-  end
-  else EcrireLigne(5,25,'Selectionnez un document ci-dessous.',LightGray,Black);
-  // Commandes du joueur et zones verte et rouge pour les decisions.
-  Zone(2,35,114,3,DarkGray);
-  EcrireLigne(4,35,'[1] Identite   [2] Carte   [3] Autorisation   [4] Pass   [5] Sac   [6] Reglement',DarkGray,White);
-  EcrireLigne(4,37,'[0] Menu principal',DarkGray,White);
-  Zone(2,39,55,3,Green); Zone(59,39,57,3,Red);
-  EcrireLigne(20,40,'[7] ACCEPTER',Green,White);
-  EcrireLigne(78,40,'[8] REFUSER',Red,White);
-  TextBackground(Black); TextColor(LightGray);
-  GotoXY(2,43);
+  Box(515,78,14,100,Col(63,66,59)); Box(530,82,430,10,Col(70,73,64));
+  Box(746,104,166,68,Col(79,83,72)); Frame(746,104,166,68,Ink);
+  Txt(763,111,'POSTE 01',Paper,FontNormal); Txt(763,139,'ENTREE CAMPUS',Paper,FontSmall);
+  Txt(12,39,'SECTEUR NORD  /  FILE DE CONTROLE',Paper,FontSmall);
 end;
-
-// Le bureau est redessine apres chaque consultation.
-// Gere un etudiant jusqu a la decision du joueur. Les booleens transmis par var renvoient le resultat.
-procedure Controler(p: TPartie; heure: integer; r: TRegles; difficulte: integer; var retour, accepte, correct: boolean);
-var choix, vue: integer;
-  e: TEtudiant;
-  motif: string;
+procedure Header;
+var s:string;
 begin
-  GenererEtudiant(e, heure, r, difficulte);
-  // Le meme etudiant reste affiche pendant toutes les consultations.
-  vue := 1;
-  repeat
-    Bureau(p, e, heure, r, vue);
-    choix := Choisir(0, 8);
-    if (choix >= 1) and (choix <= 6) then vue := choix;
-  until (choix = 0) or (choix = 7) or (choix = 8);
-  retour := choix = 0;
-  accepte := choix = 7;
-  correct := false;
-  if not retour then
-  begin
-    motif := MotifRefus(e, heure, r);
-    // Bonne decision : accepter un etudiant en regle ou refuser un etudiant en faute.
-    correct := accepte = (motif = '');
-    TextBackground(Black); ClrScr;
-    if correct then Bandeau('CONTROLE CORRECT', Green)
-    else Bandeau('ERREUR DE CONTROLE', Red);
-    if motif = '' then writeln('Etudiant en regle.')
-    else writeln('Motif : ', motif);
-    writeln('1. Continuer     0. Menu principal');
-    retour := Choisir(0, 1) = 0;
+  Box(0,0,LW,36,Ink); Txt(12,8,'DIJOSKA // CONSEIL SUPREME',Paper,FontNormal);
+  if Page<>ScreenMenu then Txt(425,8,FormatDateTime('dd/mm/yyyy',p.date)+'   '+HeureTexte(Heure)+'   '+IntToStr(p.solde)+' CR',Paper,FontNormal);
+  if MusicOn then s:='SON ON' else s:='SON OFF';
+  Txt(835,9,s,Paper,FontSmall);
+end;
+procedure DrawCard(d:integer);
+var x,y:integer; a:TIdentite; c:COLORREF;
+begin
+  x:=Card[d].x; y:=Card[d].y;
+  case d of 1:c:=Col(126,149,136); 2:c:=Col(160,137,111); else c:=Col(138,149,168); end;
+  Box(x+4,y+4,CardW,CardH,Col(53,45,38)); Box(x,y,CardW,CardH,Col(222,210,177)); Frame(x,y,CardW,CardH,Ink);
+  Box(x+2,y+2,CardW-4,25,c); Txt(x+8,y+5,NomsDocs[d],Ink,FontSmall);
+  if not e.documents[d].present then begin
+    Txt(x+18,y+43,'DOCUMENT NON PRESENTE',RedInk,FontNormal);
+    if Decided and (d=1) then begin
+      if Stamp=1 then c:=GreenInk else c:=RedInk;
+      Frame(x+72,y+73,130,38,c);
+      if Stamp=1 then Txt(x+85,y+83,'ACCEPTE',c,FontNormal) else Txt(x+85,y+83,'REFUSE',c,FontNormal);
+    end;
+    exit;
+  end;
+  a:=e.documents[d].identite;
+  Txt(x+9,y+34,'Nom : '+a.nom,Ink,FontSmall); Txt(x+9,y+54,'Prenom : '+a.prenom,Ink,FontSmall);
+  Txt(x+9,y+74,'ID : '+IntToStr(a.numero),Ink,FontSmall); Txt(x+9,y+94,Departements[a.departement],Ink,FontSmall);
+  Box(x+210,y+33,60,78,Col(169,165,144)); Person(x+216,y+40,2,e.identite.numero);
+  Txt(x+9,y+116,'DIJ / AUTORITE 2056',Ink,FontSmall);
+  if Decided and (d=1) then begin
+    if Stamp=1 then c:=GreenInk else c:=RedInk;
+    Frame(x+72,y+73,130,38,c); Frame(x+76,y+77,122,30,c);
+    if Stamp=1 then Txt(x+85,y+83,'ACCEPTE',c,FontNormal) else Txt(x+85,y+83,'REFUSE',c,FontNormal);
   end;
 end;
-
-// Gere les 14 controles, les horaires et le calcul du salaire journalier.
-procedure Journee(var p: TPartie; var retour: boolean);
-var controles, heure: integer;
-  accepte, correct: boolean;
-  erreurs, acceptes: integer;
-  r: TRegles;
-  salaire, gainActuel, penaliteActuelle: integer;
+procedure DrawRules;
 begin
-  controles := 0;
-  // Les heures sont stockees en minutes : 360 = 6h00.
-  heure := 360;
-  erreurs := 0;
-  acceptes := 0;
-  GenererRegles(r, p.date);
-  repeat
-    AfficherEtat(p);
-    writeln('Etudiant ', controles + 1, '/14');
-    Controler(p, heure, r, p.difficulte, retour, accepte, correct);
-    if not retour then
-    begin
-      controles := controles + 1;
-      if not correct then erreurs := erreurs + 1;
-      if accepte then acceptes := acceptes + 1;
-      // Chaque controle termine fait avancer l horloge de 15 minutes.
-      heure := heure + 15;
-      // A 8h00, le poste ferme jusqu a midi (720 minutes).
-      if heure = 480 then
-      begin
-        writeln('8h00 : fermeture du poste jusqu''a 12h00.');
-        writeln('1. Reprendre a midi     0. Menu principal');
-        retour := Choisir(0, 1) = 0;
-        heure := 720;
+  Box(624,208,320,178,Ink); Box(628,212,312,170,Col(208,198,168));
+  Txt(640,219,'REGLEMENT DU JOUR',Ink,FontNormal);
+  Txt(640,246,'1. Carte universitaire obligatoire.',Ink,FontSmall);
+  Txt(640,265,'2. Informatique : autorisation.',Ink,FontSmall);
+  Txt(640,284,'3. A midi : pass obligatoire.',Ink,FontSmall);
+  Txt(640,303,'4. Documents exacts uniquement.',Ink,FontSmall);
+  Txt(640,325,'OBJETS INTERDITS',RedInk,FontSmall);
+  Txt(640,345,Objets[r.interdit1]+' / '+Objets[r.interdit2],Ink,FontNormal);
+end;
+procedure DrawBag;
+var i,y:integer;
+begin
+  Box(630,210,310,175,Ink); Box(634,214,302,167,Col(185,173,144));
+  Txt(644,220,'INVENTAIRE DU SAC',Ink,FontNormal); y:=249;
+  for i:=1 to 8 do if e.sac[i] then begin Txt(644+((y-249) div 112)*145,249+((y-249) mod 112),'- '+Objets[i],Ink,FontSmall); Inc(y,28); end;
+  if y=249 then Txt(644,250,'Sac vide.',Ink,FontSmall);
+end;
+procedure DrawDesk;
+var i:integer;
+begin
+  QueueScene;
+  Box(0,178,304,350,Col(75,77,69)); Frame(0,178,304,350,Ink);
+  Box(12,190,280,178,Col(43,48,44)); Frame(12,190,280,178,Ink);
+  Person(103,207,5,e.identite.numero); Box(12,350,280,18,Col(91,83,66));
+  Box(12,378,280,135,Col(191,185,158)); Frame(12,378,280,135,Ink);
+  Txt(22,387,'IDENTITE DECLAREE',Ink,FontNormal);
+  Txt(22,414,e.identite.prenom+' '+e.identite.nom,Ink,FontNormal);
+  Txt(22,437,'ID : '+IntToStr(e.identite.numero),Ink,FontSmall);
+  Txt(22,459,Departements[e.identite.departement],Ink,FontSmall);
+  Txt(22,485,'ETUDIANT '+IntToStr(Controles+1)+' / 14',Ink,FontSmall);
+  Box(304,178,656,350,Col(112,91,67));
+  for i:=0 to 11 do Box(305,187+i*29,655,1,Col(126,103,77));
+  Box(304,178,656,24,Col(75,68,56)); Txt(315,182,'BUREAU DE VERIFICATION  /  DEPLACEZ LES DOCUMENTS',Paper,FontSmall);
+  for i:=1 to 3 do DrawCard(Order[i]);
+  if RulesOpen then DrawRules;
+  if BagOpen then DrawBag;
+  Box(0,528,960,72,Ink);
+  Btn(12,538,137,43,'[R] REGLES',Col(95,94,76)); Btn(160,538,126,43,'[S] SAC',Col(95,94,76));
+  if not Decided then begin
+    Btn(310,538,178,43,'[A] ACCEPTER',GreenInk); Btn(500,538,165,43,'[F] REFUSER',RedInk);
+    Txt(681,546,'Comparez les papiers.',Paper,FontSmall); Txt(681,565,'ECHAP : MENU',Paper,FontSmall);
+  end else begin
+    Btn(310,538,178,43,'[ENTREE] SUITE',Col(94,103,85));
+    if CorrectDecision then Txt(500,535,'CONTROLE CORRECT',Col(170,208,143),FontNormal)
+    else Txt(500,535,'AVIS : ERREUR DE CONTROLE',Col(240,150,127),FontNormal);
+    Txt(500,559,Feedback,Paper,FontSmall);
+  end;
+end;
+procedure CenterPanel(const title,sub:string);
+begin
+  Box(0,36,LW,LH-36,Col(61,62,54)); Box(170,80,620,470,Col(29,31,29));
+  Box(164,74,620,470,Col(185,179,150)); Frame(164,74,620,470,Ink);
+  Box(166,76,616,84,Col(91,91,77)); Txt(188,91,title,Paper,FontLarge); Txt(189,132,sub,Paper,FontSmall);
+end;
+procedure DrawPage;
+var i:integer; s:string;
+begin
+  Box(0,0,LW,LH,Ink);
+  case Page of
+    ScreenMenu:begin
+      Box(0,36,LW,564,Col(49,52,47));
+      for i:=0 to 11 do Box(i*87,76+(i mod 3)*17,76,340,Col(57,59,53));
+      Box(0,411,LW,189,Col(40,43,39));
+      Box(443,75,74,74,Col(135,135,109)); Frame(443,75,74,74,Ink);
+      Box(455,91,50,9,Ink); Box(463,104,34,10,Ink); Box(473,117,14,20,Ink);
+      Txt(303,170,'DIJOSKA',Col(213,204,170),FontTitle);
+      Txt(280,237,'PERMIS D''ETUDIER // 2056',Paper,FontLarge);
+      Txt(313,288,'NOM DE L''AGENT :',Paper,FontNormal);
+      Box(310,312,340,35,Col(210,201,175)); Frame(310,312,340,35,Ink);
+      Txt(320,320,AgentInput+'_',Ink,FontNormal);
+      Txt(310,365,'CHOISISSEZ VOTRE AFFECTATION',Paper,FontSmall);
+      Btn(310,390,108,43,'1 FACILE',Col(94,104,82)); Btn(426,390,108,43,'2 NORMAL',Col(94,104,82)); Btn(542,390,108,43,'3 DUR',Col(94,104,82));
+      Btn(398,455,160,40,'QUITTER',Col(107,73,64)); Txt(300,552,'Le Conseil compte sur votre vigilance.',Paper,FontSmall);
+    end;
+    ScreenDesk:DrawDesk;
+    ScreenBrief:begin
+      CenterPanel('ORDRE DE SERVICE',DateTexte(p.date));
+      Txt(190,185,'Agent : '+p.agent,Ink,FontNormal); Txt(190,220,'Le campus ouvre a 06h00.',Ink,FontNormal);
+      Txt(190,255,'Examinez chaque identite, document et sac.',Ink,FontNormal);
+      Txt(190,285,'Objets interdits : '+Objets[r.interdit1]+' / '+Objets[r.interdit2],RedInk,FontNormal);
+      Txt(190,325,'14 controles. Pause de 08h00 a 12h00.',Ink,FontNormal);
+      Txt(190,355,'Les erreurs sont deduites de votre salaire.',Ink,FontNormal);
+      Btn(190,462,290,45,'[ENTREE] OUVRIR LE POSTE',GreenInk);
+    end;
+    ScreenBreak:begin CenterPanel('POSTE FERME','08h00 - 12h00'); Txt(190,210,'Le service reprend a midi.',Ink,FontNormal); Txt(190,245,'Le pass de midi devient obligatoire.',RedInk,FontNormal); Btn(190,462,290,45,'[ENTREE] REPRENDRE',GreenInk); end;
+    ScreenReport:begin
+      CenterPanel('RAPPORT JOURNALIER',DateTexte(p.date));
+      Txt(190,190,'Controles : '+IntToStr(Controles)+' / 14',Ink,FontNormal);
+      Txt(190,223,'Acceptes : '+IntToStr(Acceptes)+'   Refuses : '+IntToStr(Controles-Acceptes),Ink,FontNormal);
+      Txt(190,256,'Erreurs : '+IntToStr(Erreurs),RedInk,FontNormal);
+      Txt(190,310,'Salaire net : '+IntToStr(Salaire)+' CR',Ink,FontLarge);
+      Txt(190,360,'Solde : '+IntToStr(p.solde)+' CR',Ink,FontLarge);
+      Btn(190,462,290,45,'[ENTREE] JOUR SUIVANT',GreenInk);
+    end;
+    ScreenWeekend:begin CenterPanel('JOUR DE REPOS',DateTexte(p.date)); Txt(190,210,'Le poste de controle est ferme.',Ink,FontNormal); Btn(190,462,290,45,'[ENTREE] CONTINUER',GreenInk); end;
+    ScreenBills:begin
+      CenterPanel('FACTURE HEBDOMADAIRE','Loyer : 300 CR  /  Solde : '+IntToStr(p.solde)+' CR');
+      s:='[1] PRIME 60 CR (+3 par bon controle)'; if p.prime then s:='PRIME DEJA ACHETEE'; Btn(190,206,530,48,s,Col(95,94,76));
+      s:='[2] ASSURANCE 45 CR (penalite de 3)'; if p.assurance then s:='ASSURANCE DEJA ACHETEE'; Btn(190,274,530,48,s,Col(95,94,76));
+      Txt(190,350,Feedback,RedInk,FontNormal); Btn(190,462,290,45,'[ENTREE] SEMAINE SUIVANTE',GreenInk);
+    end;
+    ScreenLost:begin CenterPanel('FIN D''AFFECTATION','Le loyer n''a pas ete couvert.'); Txt(190,210,'Solde : '+IntToStr(p.solde)+' CR',RedInk,FontLarge); Btn(190,462,290,45,'[ENTREE] MENU PRINCIPAL',RedInk); end;
+  end;
+  Header;
+end;
+procedure NewStudent;
+var i:integer;
+begin
+  GenererEtudiant(e,Heure,r,p.difficulte); Decided:=false; Stamp:=0; Drag:=0; BagOpen:=false; RulesOpen:=false;
+  for i:=1 to 3 do Order[i]:=i;
+  Card[1].x:=316; Card[1].y:=211; Card[2].x:=628; Card[2].y:=211; Card[3].x:=470; Card[3].y:=371;
+  Page:=ScreenDesk; Track('bureau');
+end;
+procedure PrepareDay;
+begin
+  Heure:=360; Controles:=0; Erreurs:=0; Acceptes:=0;
+  if (DayOfWeek(p.date)=1) or (DayOfWeek(p.date)=7) then Page:=ScreenWeekend
+  else begin GenererRegles(r,p.date); Page:=ScreenBrief; end;
+  Track('bureau');
+end;
+procedure StartGame(level:integer);
+begin
+  p.agent:=AgentInput; if p.agent='' then p.agent:='Anonyme';
+  p.difficulte:=level; p.date:=EncodeDate(2056,9,4); p.solde:=100; p.prime:=false; p.assurance:=false;
+  PrepareDay;
+end;
+procedure ReturnMenu;
+begin Page:=ScreenMenu; Track('menu'); end;
+procedure Decide(approved:boolean);
+var motif:string;
+begin
+  if Decided then exit;
+  motif:=MotifRefus(e,Heure,r); CorrectDecision:=approved=(motif='');
+  if approved then Stamp:=1 else Stamp:=2;
+  if not CorrectDecision then Inc(Erreurs);
+  if approved then Inc(Acceptes);
+  if motif='' then Feedback:='Etudiant en regle.' else Feedback:=motif;
+  Decided:=true; BagOpen:=false; RulesOpen:=false; Drag:=0;
+  if GetCapture=Win then ReleaseCapture;
+end;
+procedure Advance;
+var g,pen:integer;
+begin
+  case Page of
+    ScreenBrief,ScreenBreak:NewStudent;
+    ScreenDesk:if Decided then begin
+      Inc(Controles); Inc(Heure,15);
+      if Controles=14 then begin
+        g:=Gain; pen:=Penalite; if p.prime then Inc(g,3); if p.assurance then pen:=3;
+        Salaire:=(Controles-Erreurs)*g-Erreurs*pen; Inc(p.solde,Salaire); Page:=ScreenReport; Track('bilan');
+      end else if Heure=480 then begin Heure:=720; Page:=ScreenBreak; end else NewStudent;
+    end;
+    ScreenReport,ScreenBills:begin p.date:=p.date+1; PrepareDay; end;
+    ScreenWeekend:if DayOfWeek(p.date)=1 then begin
+      p.prime:=false; p.assurance:=false; Dec(p.solde,Loyer); Feedback:='';
+      if p.solde<0 then begin Page:=ScreenLost; Track('fin'); end else begin Page:=ScreenBills; Track('bilan'); end;
+    end else begin p.date:=p.date+1; PrepareDay; end;
+    ScreenLost:ReturnMenu;
+  end;
+end;
+procedure Buy(n:integer);
+begin
+  Feedback:='';
+  if n=1 then begin
+    if p.prime then Feedback:='Prime deja active.' else if p.solde<PrixPrime then Feedback:='Solde insuffisant.'
+    else begin Dec(p.solde,PrixPrime); p.prime:=true; end;
+  end else begin
+    if p.assurance then Feedback:='Assurance deja active.' else if p.solde<PrixAssurance then Feedback:='Solde insuffisant.'
+    else begin Dec(p.solde,PrixAssurance); p.assurance:=true; end;
+  end;
+end;
+procedure ToggleRules;
+begin RulesOpen:=not RulesOpen; BagOpen:=false; end;
+procedure ToggleBag;
+begin BagOpen:=not BagOpen; RulesOpen:=false; end;
+procedure MouseDown(x,y:integer);
+var i,j,d:integer;
+begin
+  if Hit(x,y,820,0,140,36) then begin ToggleMusic; exit; end;
+  case Page of
+    ScreenMenu:begin
+      if Hit(x,y,310,390,108,43) then StartGame(1)
+      else if Hit(x,y,426,390,108,43) then StartGame(2)
+      else if Hit(x,y,542,390,108,43) then StartGame(3)
+      else if Hit(x,y,398,455,160,40) then DestroyWindow(Win);
+    end;
+    ScreenDesk:begin
+      if Hit(x,y,12,538,137,43) then ToggleRules
+      else if Hit(x,y,160,538,126,43) then ToggleBag
+      else if Hit(x,y,310,538,178,43) then begin if Decided then Advance else Decide(true); end
+      else if Hit(x,y,500,538,165,43) and (not Decided) then Decide(false)
+      else if y<528 then begin
+        if (RulesOpen or BagOpen) and Hit(x,y,624,208,320,178) then exit;
+        for i:=3 downto 1 do begin
+          d:=Order[i];
+          if Hit(x,y,Card[d].x,Card[d].y,CardW,CardH) then begin
+            Drag:=d; DX:=x-Card[d].x; DY:=y-Card[d].y;
+            for j:=i to 2 do Order[j]:=Order[j+1]; Order[3]:=d; SetCapture(Win); break;
+          end;
+        end;
       end;
     end;
-  until retour or (controles = 14);
-  if not retour then
-  begin
-    Bandeau('BILAN JOURNALIER', Brown);
-    writeln('Controles : ', controles);
-    writeln('Acceptes : ', acceptes, ' | Refuses : ', controles - acceptes);
-    writeln('Erreurs : ', erreurs);
-    gainActuel := Gain;
-    penaliteActuelle := Penalite;
-    if p.prime then gainActuel := Gain + 3;
-    if p.assurance then penaliteActuelle := 3;
-    // Les bons controles rapportent de l argent, les erreurs en retirent.
-    salaire := (controles - erreurs) * gainActuel - erreurs * penaliteActuelle;
-    p.solde := p.solde + salaire;
-    writeln('Salaire net : ', salaire, ' credits');
-    writeln('Solde : ', p.solde, ' credits');
-    writeln('13h30 - Fin du service.');
-    writeln('1. Jour suivant     0. Menu principal');
-    retour := Choisir(0, 1) = 0;
+    ScreenBills:begin
+      if Hit(x,y,190,206,530,48) then Buy(1)
+      else if Hit(x,y,190,274,530,48) then Buy(2)
+      else if Hit(x,y,190,462,290,45) then Advance;
+    end;
+    else if Hit(x,y,190,462,290,45) then Advance;
   end;
 end;
-
-// Retire le loyer, verifie la defaite et propose les bonus de la semaine suivante.
-procedure Facture(var p: TPartie; var retour: boolean);
-var choix: integer;
+procedure Keyboard(k:integer);
 begin
-  // Les bonus de la semaine terminee expirent avant les achats.
-  p.prime := false;
-  p.assurance := false;
-  p.solde := p.solde - Loyer;
-  AfficherEtat(p);
-  writeln('FACTURE DE FIN DE SEMAINE : ', Loyer, ' credits');
-  if p.solde < 0 then
-  begin
-    writeln('PARTIE PERDUE : loyer non couvert.');
-    writeln('0. Menu principal');
-    Choisir(0, 0);
-    retour := true;
-  end
-  else
-  begin
-    repeat
-      writeln('Solde disponible : ', p.solde);
-      writeln('1. Prime (+3 par bon controle) : ', PrixPrime, ' credits');
-      writeln('2. Assurance (penalite de 3) : ', PrixAssurance, ' credits');
-      if p.prime then writeln('Prime deja achetee.');
-      if p.assurance then writeln('Assurance deja achetee.');
-      writeln('3. Semaine suivante     0. Menu principal');
-      choix := Choisir(0, 3);
-      case choix of
-        1: if p.prime then writeln('Bonus deja achete.')
-      else if p.solde < PrixPrime then writeln('Solde insuffisant.')
-      else begin
-          p.solde := p.solde - PrixPrime;
-          p.prime := true;
-        end;
-        2: if p.assurance then writeln('Bonus deja achete.')
-      else if p.solde < PrixAssurance then writeln('Solde insuffisant.')
-      else begin
-          p.solde := p.solde - PrixAssurance;
-          p.assurance := true;
-        end;
+  if k=VK_ESCAPE then begin if Page=ScreenMenu then DestroyWindow(Win) else ReturnMenu; exit; end;
+  if Page=ScreenMenu then begin if k=VK_RETURN then StartGame(2); exit; end;
+  if k=Ord('M') then ToggleMusic;
+  if k=VK_RETURN then Advance;
+  if Page=ScreenDesk then case k of
+    Ord('R'):ToggleRules;
+    Ord('S'):ToggleBag;
+    Ord('A'):Decide(true);
+    Ord('F'):Decide(false);
+  end else if Page=ScreenBills then case k of Ord('1'):Buy(1); Ord('2'):Buy(2); end;
+end;
+procedure MouseCoords(lp:LPARAM;var x,y:integer);
+var q:TRect;
+begin
+  GetClientRect(Win,q);
+  if (q.Right=0) or (q.Bottom=0) then begin x:=0; y:=0; exit; end;
+  x:=integer(SmallInt(lp and $FFFF))*LW div q.Right;
+  y:=integer(SmallInt((lp shr 16) and $FFFF))*LH div q.Bottom;
+end;
+function WindowProc(w:HWND;msg:UINT;wp:WPARAM;lp:LPARAM):LRESULT;stdcall;
+var ps:TPaintStruct; target:HDC; bmp,oldbmp:HGDIOBJ; q:TRect; x,y:integer;
+begin
+  Result:=0;
+  case msg of
+    WM_PAINT:begin
+      target:=BeginPaint(w,ps); DC:=CreateCompatibleDC(target);
+      bmp:=CreateCompatibleBitmap(target,LW,LH); oldbmp:=SelectObject(DC,bmp);
+      DrawPage; GetClientRect(w,q); SetStretchBltMode(target,COLORONCOLOR);
+      StretchBlt(target,0,0,q.Right,q.Bottom,DC,0,0,LW,LH,SRCCOPY);
+      SelectObject(DC,oldbmp); DeleteObject(bmp); DeleteDC(DC); EndPaint(w,ps);
+    end;
+    WM_ERASEBKGND:Result:=1;
+    WM_SIZE:InvalidateRect(w,nil,False);
+    WM_LBUTTONDOWN:begin MouseCoords(lp,x,y); MouseDown(x,y); Refresh; end;
+    WM_MOUSEMOVE:if Drag<>0 then begin
+      MouseCoords(lp,x,y); Card[Drag].x:=Clamp(x-DX,308,LW-CardW-6); Card[Drag].y:=Clamp(y-DY,204,528-CardH-5); Refresh;
+    end;
+    WM_LBUTTONUP:begin Drag:=0; if GetCapture=w then ReleaseCapture; end;
+    WM_CAPTURECHANGED:Drag:=0;
+    WM_KEYDOWN:begin Keyboard(integer(wp)); Refresh; end;
+    WM_CHAR:if Page=ScreenMenu then begin
+      case wp of
+        8:if Length(AgentInput)>0 then Delete(AgentInput,Length(AgentInput),1);
+        32..126:if Length(AgentInput)<24 then AgentInput:=AgentInput+Chr(wp);
       end;
-    until (choix = 0) or (choix = 3);
-    retour := choix = 0;
+      Refresh;
+    end;
+    WM_DESTROY:begin PlaySoundA(nil,0,0); PostQuitMessage(0); end;
+    else Result:=DefWindowProc(w,msg,wp,lp);
   end;
 end;
-
-// Initialise les informations du joueur puis fait avancer les jours jusqu au retour au menu.
-procedure NouvellePartie;
-var p: TPartie;
-  retour: boolean;
+function MakeFont(h:integer;bold:boolean):HFONT;
+var weight:integer;
 begin
-  Titre;
-  write('Nom de votre agent (0 pour revenir) : ');
-  if eof(input) then halt;
-  readln(p.agent);
-  if p.agent = '0' then exit;
-  if p.agent = '' then p.agent := 'Anonyme';
-  writeln('1. Facile (25% d''etudiants irreguliers)');
-  writeln('2. Normal (45%)');
-  writeln('3. Difficile (65%)');
-  writeln('0. Menu principal');
-  p.difficulte := Choisir(0, 3);
-  if p.difficulte = 0 then exit;
-  // Valeurs de depart : 4 septembre 2056, 100 credits et aucun bonus.
-  p.date := EncodeDate(2056, 9, 4);
-  retour := false;
-  p.solde := 100;
-  p.prime := false;
-  p.assurance := false;
-  repeat
-    // DayOfWeek : dimanche = 1 et samedi = 7.
-    if (DayOfWeek(p.date) = 1) or (DayOfWeek(p.date) = 7) then
-    begin
-      AfficherEtat(p);
-      writeln('REPOS - Poste ferme.');
-      writeln('1. Continuer     0. Menu principal');
-      retour := Choisir(0, 1) = 0;
-      if (DayOfWeek(p.date) = 1) and not retour then Facture(p, retour);
-    end
-    else Journee(p, retour);
-    // Ajouter 1 a une date Pascal permet de passer au lendemain.
-    if not retour then p.date := p.date + 1;
-  until retour;
+  if bold then weight:=FW_BOLD else weight:=FW_NORMAL;
+  Result:=CreateFontA(-h,0,0,0,weight,0,0,0,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,FIXED_PITCH or FF_MODERN,'Consolas');
 end;
-
-// Permet de commencer une partie ou de quitter le programme.
 procedure MenuPrincipal;
-var choix: integer;
+var wc:TWndClass; msg:TMsg; q:TRect; style:DWORD;
 begin
-  repeat
-    Titre;
-    writeln('1. Nouvelle partie');
-    writeln('0. Quitter');
-    choix := Choisir(0, 1);
-    if choix = 1 then NouvellePartie;
-  until choix = 0;
-  writeln('Fin de service. Appuyez sur Entree pour fermer.');
-  if not eof(input) then readln;
+  MusicOn:=true; AgentInput:=''; Page:=ScreenMenu;
+  FontNormal:=MakeFont(18,true); FontSmall:=MakeFont(14,false); FontLarge:=MakeFont(29,true); FontTitle:=MakeFont(76,true);
+  FillChar(wc,SizeOf(wc),0); wc.style:=CS_HREDRAW or CS_VREDRAW; wc.lpfnWndProc:=@WindowProc;
+  wc.hInstance:=HInstance; wc.hCursor:=LoadCursor(0,IDC_ARROW); wc.lpszClassName:='DijoskaWindow';
+  if RegisterClass(wc)=0 then exit;
+  style:=WS_OVERLAPPEDWINDOW; q.Left:=0; q.Top:=0; q.Right:=LW; q.Bottom:=LH; AdjustWindowRect(q,style,False);
+  Win:=CreateWindowEx(0,wc.lpszClassName,'DIJOSKA - Permis d''etudier',style,CW_USEDEFAULT,CW_USEDEFAULT,q.Right-q.Left,q.Bottom-q.Top,0,0,HInstance,nil);
+  if Win=0 then exit;
+  ShowWindow(Win,SW_SHOW); UpdateWindow(Win); Track('menu');
+  while LongInt(GetMessage(msg,0,0,0))>0 do begin TranslateMessage(msg); DispatchMessage(msg); end;
+  DeleteObject(FontNormal); DeleteObject(FontSmall); DeleteObject(FontLarge); DeleteObject(FontTitle);
 end;
-
 end.
